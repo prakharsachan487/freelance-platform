@@ -1,0 +1,258 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Role {
+  CLIENT
+  FREELANCER
+  ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+}
+
+enum ProjectStatus {
+  OPEN
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum ProposalStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  WITHDRAWN
+}
+
+enum AssignmentStatus {
+  ACTIVE
+  COMPLETED
+  TERMINATED
+}
+
+enum MilestoneStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+}
+
+enum DeliverableStatus {
+  SUBMITTED
+  APPROVED
+  REJECTED
+}
+
+model User {
+  id            String     @id @default(uuid())
+  name          String
+  email         String     @unique
+  password_hash String
+  role          Role
+  status        UserStatus @default(ACTIVE)
+  created_at    DateTime   @default(now())
+  updated_at    DateTime   @updatedAt
+
+  client_profile      ClientProfile?
+  freelancer_profile  FreelancerProfile?
+  projects            Project[]           @relation("ClientProjects")
+  proposals           Proposal[]
+  project_assignments ProjectAssignment[] @relation("FreelancerAssignments")
+  deliverables        Deliverable[]       @relation("SubmittedDeliverables")
+  reviews_given       Review[]            @relation("Reviewer")
+  reviews_received    Review[]            @relation("Reviewee")
+  sent_messages       Message[]           @relation("SentMessages")
+
+  @@map("users")
+}
+
+model ClientProfile {
+  id           String  @id @default(uuid())
+  user_id      String  @unique
+  company_name String?
+  bio          String? @db.Text
+  location     String?
+  website      String?
+
+  user User @relation(fields: [user_id], references: [id], onDelete: Cascade)
+
+  @@map("client_profiles")
+}
+
+model FreelancerProfile {
+  id            String   @id @default(uuid())
+  user_id       String   @unique
+  headline      String?
+  bio           String?  @db.Text
+  experience    String?
+  hourly_rate   Decimal? @db.Decimal(10, 2)
+  location      String?
+  portfolio_url String?
+
+  user              User              @relation(fields: [user_id], references: [id], onDelete: Cascade)
+  freelancer_skills FreelancerSkill[]
+
+  @@map("freelancer_profiles")
+}
+
+model Skill {
+  id                String            @id @default(uuid())
+  name              String            @unique
+  freelancer_skills FreelancerSkill[]
+
+  @@map("skills")
+}
+
+model FreelancerSkill {
+  freelancer_id String
+  skill_id      String
+
+  freelancer FreelancerProfile @relation(fields: [freelancer_id], references: [id], onDelete: Cascade)
+  skill      Skill             @relation(fields: [skill_id], references: [id], onDelete: Cascade)
+
+  @@id([freelancer_id, skill_id])
+  @@map("freelancer_skills")
+}
+
+model Project {
+  id          String        @id @default(uuid())
+  client_id   String
+  title       String
+  description String        @db.Text
+  budget      Decimal       @db.Decimal(10, 2)
+  deadline    DateTime?
+  status      ProjectStatus @default(OPEN)
+  created_at  DateTime      @default(now())
+  updated_at  DateTime      @updatedAt
+
+  client             User               @relation("ClientProjects", fields: [client_id], references: [id], onDelete: Cascade)
+  proposals          Proposal[]
+  project_assignment ProjectAssignment?
+  milestones         Milestone[]
+  reviews            Review[]
+  messages           Message[]
+
+  @@map("projects")
+}
+
+model Proposal {
+  id             String         @id @default(uuid())
+  project_id     String
+  freelancer_id  String
+  cover_letter   String         @db.Text
+  bid_amount     Decimal        @db.Decimal(10, 2)
+  estimated_days Int
+  status         ProposalStatus @default(PENDING)
+  created_at     DateTime       @default(now())
+
+  project            Project            @relation(fields: [project_id], references: [id], onDelete: Cascade)
+  freelancer         User               @relation(fields: [freelancer_id], references: [id], onDelete: Cascade)
+  project_assignment ProjectAssignment?
+
+  @@unique([project_id, freelancer_id])
+  @@map("proposals")
+}
+
+model ProjectAssignment {
+  id            String           @id @default(uuid())
+  project_id    String           @unique
+  freelancer_id String
+  proposal_id   String           @unique
+  assigned_at   DateTime         @default(now())
+  status        AssignmentStatus @default(ACTIVE)
+
+  project    Project  @relation(fields: [project_id], references: [id], onDelete: Cascade)
+  freelancer User     @relation("FreelancerAssignments", fields: [freelancer_id], references: [id], onDelete: Cascade)
+  proposal   Proposal @relation(fields: [proposal_id], references: [id], onDelete: Cascade)
+
+  @@map("project_assignments")
+}
+
+model Milestone {
+  id          String          @id @default(uuid())
+  project_id  String
+  title       String
+  description String?         @db.Text
+  due_date    DateTime?
+  status      MilestoneStatus @default(PENDING)
+  created_at  DateTime        @default(now())
+
+  project Project @relation(fields: [project_id], references: [id], onDelete: Cascade)
+  tasks   Task[]
+
+  @@map("milestones")
+}
+
+model Task {
+  id           String     @id @default(uuid())
+  milestone_id String
+  title        String
+  description  String?    @db.Text
+  status       TaskStatus @default(TODO)
+  due_date     DateTime?
+  created_at   DateTime   @default(now())
+
+  milestone    Milestone     @relation(fields: [milestone_id], references: [id], onDelete: Cascade)
+  deliverables Deliverable[]
+
+  @@map("tasks")
+}
+
+model Deliverable {
+  id           String            @id @default(uuid())
+  task_id      String
+  submitted_by String
+  title        String
+  description  String?           @db.Text
+  file_url     String?
+  status       DeliverableStatus @default(SUBMITTED)
+  submitted_at DateTime          @default(now())
+  reviewed_at  DateTime?
+
+  task      Task @relation(fields: [task_id], references: [id], onDelete: Cascade)
+  submitter User @relation("SubmittedDeliverables", fields: [submitted_by], references: [id], onDelete: Cascade)
+
+  @@map("deliverables")
+}
+
+model Review {
+  id          String   @id @default(uuid())
+  project_id  String
+  reviewer_id String
+  reviewee_id String
+  rating      Int
+  comment     String?  @db.Text
+  created_at  DateTime @default(now())
+
+  project  Project @relation(fields: [project_id], references: [id], onDelete: Cascade)
+  reviewer User    @relation("Reviewer", fields: [reviewer_id], references: [id], onDelete: Cascade)
+  reviewee User    @relation("Reviewee", fields: [reviewee_id], references: [id], onDelete: Cascade)
+
+  @@map("reviews")
+}
+
+model Message {
+  id         String   @id @default(uuid())
+  project_id String
+  sender_id  String
+  content    String   @db.Text
+  created_at DateTime @default(now())
+
+  project Project @relation(fields: [project_id], references: [id], onDelete: Cascade)
+  sender  User    @relation("SentMessages", fields: [sender_id], references: [id], onDelete: Cascade)
+
+  @@map("messages")
+}
